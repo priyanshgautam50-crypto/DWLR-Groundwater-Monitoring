@@ -3,76 +3,126 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DWLR Groundwater Monitoring</title>
+  <title>Team Agnibyte · Real-Time Groundwater Evaluation (SIH 2025)</title>
   <link rel="stylesheet" href="style.css" />
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Leaflet Map -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
 <body>
-  <div class="app-shell">
-    <aside class="sidebar">
-      <div class="brand"><span class="brand-icon">💧</span><div><strong>AquaWatch</strong><small>DWLR MONITORING</small></div></div>
-      <div class="side-section">
-        <p class="side-label">WORKSPACE</p>
-        <a class="nav active" href="#overview">▦ &nbsp; Dashboard</a>
-        <a class="nav" href="#trend">⌁ &nbsp; Water-level trends</a>
-        <a class="nav" href="#records">▤ &nbsp; Readings & records</a>
+  <header class="topbar">
+    <div class="brand">
+      <span class="drop">💧</span>
+      <div>
+        <h1>Groundwater Resource Evaluation</h1>
+        <p>Team Agnibyte · SIH 2025 · Problem Statement 25068</p>
       </div>
-      <div class="side-bottom">
-        <div class="connection"><span class="dot"></span><div><b>Demo system active</b><small>Simulated data feed</small></div></div>
-        <p>Minor Project Prototype</p>
-      </div>
+    </div>
+    <div class="status-pill" id="liveBadge">● LIVE DWLR TELEMETRY</div>
+  </header>
+
+  <div class="alert-banner hidden" id="alertBanner">
+    ⚠️ <strong>Sudden Drop Alert:</strong> <span id="alertText"></span>
+  </div>
+
+  <main class="layout">
+    <!-- Sidebar controls -->
+    <aside class="sidebar card">
+      <h2>DWLR Station Selector</h2>
+      <label for="stationSelect">Monitoring Well</label>
+      <select id="stationSelect"></select>
+
+      <div class="divider"></div>
+
+      <h3>Offline Well CSV Upload</h3>
+      <p class="hint">Upload two-column CSV: <code>date, depth_m</code></p>
+      <input type="file" id="csvUpload" accept=".csv" />
+      <div id="csvStatus" class="hint"></div>
+
+      <div class="divider"></div>
+
+      <h3>Risk Legend</h3>
+      <ul class="legend">
+        <li><span class="dot safe"></span> SAFE (&lt; 8 m bgl)</li>
+        <li><span class="dot warning"></span> WARNING (8–15 m)</li>
+        <li><span class="dot critical"></span> CRITICAL (≥ 15 m or steep drop)</li>
+      </ul>
+      <p class="hint">Depth below ground level (m bgl). Higher = more depleted.</p>
     </aside>
 
-    <main class="main-content" id="overview">
-      <header class="topbar">
-        <div><p class="eyebrow">GROUNDWATER RESOURCE EVALUATION</p><h1>Monitoring dashboard</h1><p class="subheading">Track groundwater conditions and understand changing water levels.</p></div>
-        <div class="top-actions"><span class="live-pill"><span class="dot"></span> DEMO LIVE</span><button class="secondary-btn" id="downloadTop">↓ Export CSV</button></div>
-      </header>
+    <!-- Main dashboard -->
+    <section class="content">
+      <div class="kpi-grid">
+        <div class="card kpi">
+          <span class="kpi-label">Current Depth</span>
+          <span class="kpi-value" id="kpiDepth">--</span>
+          <span class="kpi-sub">m below ground</span>
+        </div>
+        <div class="card kpi">
+          <span class="kpi-label">30-Day Change</span>
+          <span class="kpi-value" id="kpiTrend">--</span>
+          <span class="kpi-sub">positive = declining</span>
+        </div>
+        <div class="card kpi">
+          <span class="kpi-label">Recharge Pattern</span>
+          <span class="kpi-value" id="kpiRecharge">--</span>
+          <span class="kpi-sub" id="kpiRechargeSub">seasonal status</span>
+        </div>
+        <div class="card kpi risk-card" id="riskCard">
+          <span class="kpi-label">Risk Score</span>
+          <span class="kpi-value" id="kpiRisk">--</span>
+          <span class="kpi-sub" id="kpiRiskSub">Safe–Warning–Critical</span>
+        </div>
+      </div>
 
-      <section class="toolbar">
-        <div><label for="station">Monitoring station</label><select id="station"><option>DWLR-001</option><option>DWLR-002</option><option>DWLR-003</option></select></div>
-        <div><label for="threshold">Warning threshold (m below ground)</label><input id="threshold" type="number" min="0.1" max="100" step="0.1" value="15"></div>
-        <div class="updated"><span>LAST READING</span><b id="lastUpdated">—</b></div>
-        <button class="primary-btn" id="simulateBtn">＋ Simulate new reading</button>
-      </section>
+      <div class="card chart-card">
+        <div class="card-head">
+          <h2 id="chartTitle">Hydrograph & 7-Day Forecast</h2>
+          <span class="pill" id="forecastAccuracy">AI Trend Forecast</span>
+        </div>
+        <canvas id="hydroChart" height="110"></canvas>
+      </div>
 
-      <section class="metric-grid">
-        <article class="metric-card"><div class="metric-head"><span>Current depth</span><span class="metric-icon blue">⌖</span></div><strong id="currentValue">12.45 <small>m</small></strong><p id="changeValue" class="metric-foot">Latest reading</p></article>
-        <article class="metric-card"><div class="metric-head"><span>Average depth</span><span class="metric-icon purple">∿</span></div><strong id="averageValue">— <small>m</small></strong><p class="metric-foot">For available readings</p></article>
-        <article class="metric-card"><div class="metric-head"><span>Monitoring station</span><span class="metric-icon teal">⌂</span></div><strong id="stationValue">DWLR-001</strong><p class="metric-foot">Selected station</p></article>
-        <article class="metric-card"><div class="metric-head"><span>Groundwater status</span><span class="metric-icon green">✓</span></div><strong id="statusValue" class="status-normal">NORMAL</strong><p class="metric-foot" id="statusFoot">Within configured threshold</p></article>
-      </section>
+      <div class="two-col">
+        <div class="card">
+          <div class="card-head">
+            <h2>All-India DWLR Risk Map</h2>
+            <span class="pill">Interactive</span>
+          </div>
+          <div id="map"></div>
+        </div>
 
-      <section class="content-grid" id="trend">
-        <article class="panel chart-panel">
-          <div class="panel-heading"><div><h2>Groundwater-level trend</h2><p>Observed depth below ground level over time</p></div><span class="tag">HISTORICAL DATA</span></div>
-          <div class="chart-wrap"><canvas id="levelChart"></canvas></div>
-          <div class="chart-legend"><span><i class="legend-line"></i> Water-level depth</span><span><i class="legend-dash"></i> Warning threshold</span></div>
-        </article>
-        <article class="panel analysis-panel">
-          <div class="panel-heading"><div><h2>Quick analysis</h2><p>Summary of latest observations</p></div></div>
-          <div class="analysis-item"><span>Direction since previous reading</span><b id="direction">—</b></div>
-          <div class="analysis-item"><span>Minimum recorded depth</span><b id="minimum">—</b></div>
-          <div class="analysis-item"><span>Maximum recorded depth</span><b id="maximum">—</b></div>
-          <div class="analysis-item"><span>Total readings</span><b id="readingCount">—</b></div>
-          <div class="alert-box" id="alertBox"><span>●</span><div><b id="alertTitle">No active warning</b><p id="alertText">Current reading is below the configured threshold.</p></div></div>
-        </article>
-      </section>
+        <div class="card">
+          <div class="card-head">
+            <h2>AI Recharge Planner</h2>
+            <span class="pill">Recommendation</span>
+          </div>
+          <div id="rechargePlanner"></div>
+        </div>
+      </div>
 
-      <section class="panel forecast-panel">
-        <div class="panel-heading"><div><h2>Seven-day trend projection</h2><p>A simple linear trend estimate based on recent readings</p></div><span class="tag forecast-tag">DEMONSTRATION MODEL</span></div>
-        <div class="chart-wrap forecast-chart"><canvas id="forecastChart"></canvas></div>
-        <p class="disclaimer">Forecast is a basic linear extrapolation for demonstration only. It is not a validated hydrogeological prediction model.</p>
-      </section>
+      <div class="card">
+        <div class="card-head">
+          <h2>Community Reporting — Pollution & Illegal Drilling</h2>
+        </div>
+        <form id="reportForm" class="report-form">
+          <select id="reportType">
+            <option value="Illegal drilling">Illegal drilling</option>
+            <option value="Water pollution">Water pollution</option>
+            <option value="Dry / failed well">Dry / failed well</option>
+            <option value="Over-extraction">Over-extraction</option>
+          </select>
+          <input type="text" id="reportLocation" placeholder="Village / District / Landmark" required />
+          <input type="text" id="reportNote" placeholder="Short description" />
+          <button type="submit">Submit Report</button>
+        </form>
+        <ul id="reportList" class="report-list"></ul>
+      </div>
+    </section>
+  </main>
 
-      <section class="panel records-panel" id="records">
-        <div class="panel-heading records-heading"><div><h2>DWLR readings</h2><p>Review, import and export station observations</p></div><div class="record-actions"><label class="upload-btn" for="csvFile">↑ Upload CSV</label><input type="file" id="csvFile" accept=".csv,text/csv" hidden><button class="secondary-btn" id="downloadBtn">↓ Download CSV</button></div></div>
-        <div class="table-wrap"><table><thead><tr><th>DATE / TIME</th><th>STATION ID</th><th>DEPTH (m below ground)</th><th>STATUS</th></tr></thead><tbody id="recordsBody"></tbody></table></div>
-        <p class="csv-help">CSV format: <code>timestamp,station_id,water_level_mbgl</code></p>
-      </section>
-      <footer>DWLR Groundwater Resource Evaluation · Classroom prototype · Sample readings are simulated</footer>
-    </main>
-  </div>
   <script src="script.js"></script>
 </body>
 </html>
